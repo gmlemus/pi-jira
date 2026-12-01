@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -68,8 +68,9 @@ export function configPaths(cwd: string, home = homedir()): string[] {
 /** Runs a shell command and returns its stdout; injectable for tests. */
 export type RunCommand = (command: string) => string;
 
+/** Runs in the system shell: /bin/sh on macOS and Linux, cmd.exe on Windows. */
 const runShell: RunCommand = (command) =>
-	execFileSync("/bin/sh", ["-c", command], { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "pipe"] });
+	execSync(command, { encoding: "utf8", timeout: 10_000, stdio: ["ignore", "pipe", "pipe"] });
 
 /** Merges global and project config, expands `${VAR}` and validates. */
 export function loadConfig(

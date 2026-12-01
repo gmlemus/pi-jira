@@ -60,27 +60,71 @@ Any string accepts `${VAR}`. If the variable is not set, the extension reports w
 
 Authentication uses a Personal Access Token: in Jira, Profile → Personal Access Tokens. There are two ways to give it to the extension.
 
-**Environment variable:** `"token": "${JIRA_PAT}"`. This only works if pi starts from a shell that has the variable.
+**Environment variable:** `"token": "${JIRA_PAT}"`. This only works if pi starts from a shell that has the variable, which is often not the case in multiplexer panes (herdr, tuios, tmux) or for sub-agents.
 
-**Command:** pi runs the command when loading the config, so it does not depend on the environment. This is useful for herdr or tuios panes and for sub-agents.
+**Command (recommended):** `"tokenCommand"` is run when the config is loaded and its output is used as the token, so it does not depend on the environment. It runs in the system shell (`/bin/sh` on macOS and Linux, `cmd.exe` on Windows) with a 10 s timeout. Store the PAT in your OS secret store and read it back with one of these:
+
+#### macOS (Keychain)
+
+```bash
+security add-generic-password -s jira-pat -a "$USER" -w     # prompts for the PAT
+```
 
 ```json
 "auth": { "type": "bearer", "tokenCommand": "security find-generic-password -s jira-pat -w" }
 ```
 
-To store the PAT in the macOS keychain:
+#### Linux (Secret Service: GNOME Keyring, KWallet)
+
+Requires `secret-tool` (package `libsecret-tools` on Debian/Ubuntu, `libsecret` on Fedora/Arch) and an unlocked keyring, which is the case in a desktop session.
 
 ```bash
-security add-generic-password -s jira-pat -a "$USER" -w
+secret-tool store --label="Jira PAT" service jira-pat     # prompts for the PAT
 ```
 
-If the command fails, the error includes the reason:
+```json
+"auth": { "type": "bearer", "tokenCommand": "secret-tool lookup service jira-pat" }
+```
 
-- `exit code 36`: the keychain is locked and the process cannot prompt for it (common in panes of multiplexers such as herdr whose server started outside the GUI session). Run `security unlock-keychain ~/Library/Keychains/login.keychain-db` in that pane, or restart the multiplexer from a regular terminal, then `/reload`.
-- `timed out after 10s`: `security` was waiting for an "allow access" prompt, probably hidden behind other windows. Answer it with **Always Allow**.
-- `exit code 44`: there is no keychain item with that name.
+On servers without a keyring, [`pass`](https://www.passwordstore.org/) works too: `pass insert jira-pat` and `"tokenCommand": "pass show jira-pat"`.
 
-There is also `{ "type": "basic", "user": "...", "password": "..." }` for instances without PATs.
+#### Windows (PowerShell SecretManagement)
+
+Uses Microsoft's [SecretManagement](https://learn.microsoft.com/powershell/utility-modules/secretmanagement/overview) module with the local SecretStore vault.
+
+```powershell
+Install-Module Microsoft.PowerShell.SecretManagement, Microsoft.PowerShell.SecretStore -Scope CurrentUser
+Register-SecretVault -Name LocalStore -ModuleName Microsoft.PowerShell.SecretStore -DefaultVault
+Set-Secret -Name jira-pat     # prompts for the PAT
+```
+
+```json
+"auth": { "type": "bearer", "tokenCommand": "powershell -NoProfile -Command \"Get-Secret -Name jira-pat -AsPlainText\"" }
+```
+
+SecretStore asks for its own password and locks again after a while (15 minutes by default). A locked store cannot prompt from pi, so the command fails or times out. Either run `Unlock-SecretStore` before starting pi, or raise the timeout with `Set-SecretStoreConfiguration -PasswordTimeout <seconds>`.
+
+#### Any OS: 1Password CLI
+
+```json
+"auth": { "type": "bearer", "tokenCommand": "op read \"op://Private/Jira PAT/credential\"" }
+```
+
+#### When the command fails
+
+The error includes the reason, never the command's output:
+
+| Error | Meaning |
+|---|---|
+| `timed out after 10s` | The store was waiting for a prompt (macOS "allow access", 1Password unlock), probably hidden behind other windows. Answer it, choosing **Always Allow** on macOS, then `/reload`. |
+| `exit code 36` (macOS) | The keychain is locked and this process cannot prompt for it, typical of multiplexer panes whose server started outside the GUI session. Run `security unlock-keychain ~/Library/Keychains/login.keychain-db` in that pane, or restart the multiplexer from a regular terminal. |
+| `exit code 44` (macOS) | There is no keychain item named `jira-pat`. |
+| `exit code 1` (Linux `secret-tool`) | No item found, or the keyring is locked. |
+| `returned nothing` | The command succeeded but printed no token. |
+
+#### Basic auth
+
+There is also `{ "type": "basic", "user": "...", "password": "..." }` for instances without PATs. Both fields accept `${VAR}`.
 
 ### Discovering customfields
 
