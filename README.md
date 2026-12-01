@@ -74,6 +74,12 @@ To store the PAT in the macOS keychain:
 security add-generic-password -s jira-pat -a "$USER" -w
 ```
 
+If the command fails, the error includes the reason:
+
+- `exit code 36`: the keychain is locked and the process cannot prompt for it (common in panes of multiplexers such as herdr whose server started outside the GUI session). Run `security unlock-keychain ~/Library/Keychains/login.keychain-db` in that pane, or restart the multiplexer from a regular terminal, then `/reload`.
+- `timed out after 10s`: `security` was waiting for an "allow access" prompt, probably hidden behind other windows. Answer it with **Always Allow**.
+- `exit code 44`: there is no keychain item with that name.
+
 There is also `{ "type": "basic", "user": "...", "password": "..." }` for instances without PATs.
 
 ### Discovering customfields

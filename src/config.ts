@@ -127,8 +127,15 @@ function tokenFromCommand(command: string, run: RunCommand): string {
 		out = run(command);
 	} catch (err) {
 		// stderr can help ("item not found"); stdout is never included since it could be the token.
-		const stderr = String((err as { stderr?: unknown }).stderr ?? "").trim();
-		throw new ConfigError(`auth.tokenCommand failed${stderr ? `: ${stderr}` : ""}`);
+		const e = err as { stderr?: unknown; status?: number | null; signal?: string | null; code?: string };
+		const stderr = String(e.stderr ?? "").trim();
+		const why =
+			e.code === "ETIMEDOUT" || e.signal === "SIGTERM"
+				? "timed out after 10s (waiting for a keychain prompt?)"
+				: e.status != null
+					? `exit code ${e.status}`
+					: (e.code ?? e.signal ?? "");
+		throw new ConfigError(`auth.tokenCommand failed${why ? ` (${why})` : ""}${stderr ? `: ${stderr}` : ""}`);
 	}
 	const token = out.trim();
 	if (!token) throw new ConfigError("auth.tokenCommand returned nothing");

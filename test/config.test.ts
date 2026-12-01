@@ -82,9 +82,13 @@ describe("auth.tokenCommand", () => {
 	it("clear errors without leaking stdout", () => {
 		const { home, cwd } = setup(withCommand);
 		const failing = () => {
-			throw Object.assign(new Error("exit 44"), { stderr: "item not found\n", stdout: "secret" });
+			throw Object.assign(new Error("exit 44"), { status: 44, stderr: "item not found\n", stdout: "secret" });
 		};
-		expect(() => loadConfig(cwd, { home, runCommand: failing })).toThrow("auth.tokenCommand failed: item not found");
+		expect(() => loadConfig(cwd, { home, runCommand: failing })).toThrow("auth.tokenCommand failed (exit code 44): item not found");
+		const hung = () => {
+			throw Object.assign(new Error("spawnSync /bin/sh ETIMEDOUT"), { code: "ETIMEDOUT", signal: "SIGTERM", stderr: "" });
+		};
+		expect(() => loadConfig(cwd, { home, runCommand: hung })).toThrow(/timed out after 10s/);
 		expect(() => loadConfig(cwd, { home, runCommand: () => "  \n" })).toThrow(/returned nothing/);
 	});
 
